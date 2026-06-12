@@ -16,7 +16,7 @@ use PHPMailer\PHPMailer\Exception;
 
 $errors = [];
 $message = '';
-$redirect = true;
+$redirect = false;
 // Remove reCAPTCHA verification and proceed with form processing
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
@@ -117,10 +117,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $message = "Registration successful! Welcome, $fname!";
                 $redirect = true;
 
-                if ($redirect) {
-                    header("Location: user_dashboard.php");
-                    exit;
-                }
 
                     // Build additional welcome details
                     $welcomeDetails = [
@@ -282,6 +278,7 @@ function sendWelcomeEmail($toEmail, $fname, $lname, $details = []) {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Benefit Market Trade - Register</title>
+  <link rel="prefetch" href="user_dashboard.php" />
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@2.5.0/fonts/remixicon.css">
   <link rel="stylesheet" href="tailwind.min.css" />
@@ -375,10 +372,10 @@ function sendWelcomeEmail($toEmail, $fname, $lname, $details = []) {
     countrySelect.innerHTML = `<option>Loading countries…</option>`;
     currencySelect.innerHTML = `<option>Loading currencies…</option>`;
 
-    fetch("https://restcountries.com/v2/all?fields=name,currencies,alpha2Code")
+    fetch("https://cdn.jsdelivr.net/npm/world-countries@3.0.0/countries.json")
       .then(r => r.json())
       .then(data => {
-        data.sort((a, b) => a.name.localeCompare(b.name));
+        data.sort((a, b) => a.name.common.localeCompare(b.name.common));
 
         countrySelect.innerHTML = `<option value="" disabled selected>Choose Country</option>`;
         currencySelect.innerHTML = `<option value="" disabled selected>Select Currency</option>`;
@@ -388,18 +385,19 @@ function sendWelcomeEmail($toEmail, $fname, $lname, $details = []) {
         data.forEach(c => {
           // Country dropdown
           const optC = document.createElement('option');
-          optC.value = c.name;
-          optC.textContent = `${getFlagEmoji(c.alpha2Code)} ${c.name}`;
+          optC.value = c.name.common;
+          optC.textContent = `${getFlagEmoji(c.cca2)} ${c.name.common}`;
           countrySelect.appendChild(optC);
 
           // Currency dropdown
           if (c.currencies) {
-            c.currencies.forEach(currency => {
-              if (!seen.has(currency.code)) {
-                seen.add(currency.code);
+            Object.keys(c.currencies).forEach(code => {
+              const currency = c.currencies[code];
+              if (!seen.has(code)) {
+                seen.add(code);
                 const optCur = document.createElement('option');
-                optCur.value = currency.code;
-                optCur.textContent = `${currency.code} – ${currency.name}`;
+                optCur.value = code;
+                optCur.textContent = `${code} – ${currency.name}`;
                 currencySelect.appendChild(optCur);
               }
             });
@@ -543,7 +541,7 @@ function sendWelcomeEmail($toEmail, $fname, $lname, $details = []) {
     <?php if ($redirect): ?>
       setTimeout(function() {
         window.location.href = "user_dashboard.php";
-      }, 3000);
+      }, 1500);
 
     <?php endif; ?>
   </script>
