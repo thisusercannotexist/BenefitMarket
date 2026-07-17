@@ -43,7 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!preg_match("/^\+?[0-9]{10,15}$/", $phone)) {
         $errors[] = "Invalid phone number.";
     }
-  
+
     if (empty($country)) {
         $errors[] = "Country is required.";
     }
@@ -68,8 +68,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
               // Insert user
               $stmt = $conn->prepare("
-                  INSERT INTO users 
-                  (unique_id, account_id, fname, lname, email, password, phone, country, currency, account_type) 
+                  INSERT INTO users
+                  (unique_id, account_id, fname, lname, email, password, phone, country, currency, account_type)
                   VALUES (:unique_id, :account_id, :fname, :lname, :email, :password, :phone, :country, :currency, :account_type)
               ");
 
@@ -98,8 +98,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                   if ($referrer) {
                       $stmt = $conn->prepare("
-                          INSERT INTO referrals 
-                          (referrer_id, referred_id, email) 
+                          INSERT INTO referrals
+                          (referrer_id, referred_id, email)
                           VALUES (?, ?, ?)
                       ");
                       $stmt->execute([
@@ -110,17 +110,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                   }
               }
 
-                
+
                 // Set session
                 $_SESSION['user_id'] = $user_id;
                 $_SESSION['role'] = 'user';
                 $message = "Registration successful! Welcome, $fname!";
                 $redirect = true;
-
-                if ($redirect) {
-                    header("Location: user_dashboard.php");
-                    exit;
-                }
 
                     // Build additional welcome details
                     $welcomeDetails = [
@@ -136,12 +131,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                     // Send welcome email with additional details
                     sendWelcomeEmail($email, $fname, $lname, $welcomeDetails);
+
+                if ($redirect) {
+                    header("Location: user_dashboard.php");
+                    exit;
+                }
                   }
                 } catch (PDOException $e) {
                     $errors[] = "Database error: " . $e->getMessage();
                 }
             }
-        
+
             // Error handling
             if (!empty($errors)) {
                 $message = implode("<br>", array_map(function($e) {
@@ -149,7 +149,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }, $errors));
             }
         }
-        
+
         // Keep your generateUniqueTradeId function with PostgreSQL changes
         function generateUniqueTradeId($pdo) {
             do {
@@ -157,10 +157,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt = $pdo->prepare("SELECT trade_id FROM trades WHERE trade_id = ?");
                 $stmt->execute([$trade_id]);
             } while ($stmt->rowCount() > 0);
-            
+
             return $trade_id;
         }
-        
+
 
 /**
  * Sends a welcome email to the newly registered user with detailed information.
@@ -186,7 +186,7 @@ function sendWelcomeEmail($toEmail, $fname, $lname, $details = []) {
               'username'   => 'info@benefitsmart.xyz',
               'password'   => 'Kingsley419.'
           ],
-       
+
       ];
 
         // Select a random SMTP account
@@ -201,11 +201,11 @@ function sendWelcomeEmail($toEmail, $fname, $lname, $details = []) {
         $mail->Password   = $selected_account['password'];
         $mail->SMTPSecure = PHPMailer::ENCRYPTION_SMTPS;
         $mail->Port       = 465;
-        
+
         // Enable verbose SMTP debug output for troubleshooting
         $mail->SMTPDebug = 2;
         $mail->Debugoutput = 'error_log';
-        
+
         // Set sender and recipient
         $mail->setFrom($selected_account['from_email'], 'Benefit Market Trade');
         $mail->addAddress($toEmail, "$fname $lname");
@@ -266,7 +266,7 @@ function sendWelcomeEmail($toEmail, $fname, $lname, $details = []) {
                 return $detail['label'] . ': ' . $detail['value'];
             }, $details)) .
             ". For assistance, please contact support@benefitsmart.xyz";
-        
+
         $mail->send();
         return true;
     } catch (Exception $e) {
@@ -310,7 +310,7 @@ function sendWelcomeEmail($toEmail, $fname, $lname, $details = []) {
           <a href="login.php" class="flex items-center">
             <i class="ri-home-line text-2xl text-blue-500"></i>
             <span class="text-2xl ml-2 text-white">Benefit Market Trade</span>
-          </a>  
+          </a>
           <br>
           <h4 class="text-2xl font-bold text-white">Register Now</h4>
           <p class="mt-2 text-gray-200">
@@ -333,13 +333,13 @@ function sendWelcomeEmail($toEmail, $fname, $lname, $details = []) {
           </div>
         <?php endif; ?>
 
-       
+
        <!--The form-->
   <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-gray-100 min-h-screen flex items-center justify-center">
 <script>
-  
+
     // Form validation: show errors inline and block submit
     function validateForm() {
       const errorDiv = document.getElementById('error-message');
@@ -362,6 +362,7 @@ function sendWelcomeEmail($toEmail, $fname, $lname, $details = []) {
       return true; // allow submit
     }
   function getFlagEmoji(cc) {
+    if (!cc) return '';
     return cc.toUpperCase()
              .split('')
              .map(c => String.fromCodePoint(127397 + c.charCodeAt(0)))
@@ -375,9 +376,10 @@ function sendWelcomeEmail($toEmail, $fname, $lname, $details = []) {
     countrySelect.innerHTML = `<option>Loading countries…</option>`;
     currencySelect.innerHTML = `<option>Loading currencies…</option>`;
 
-    fetch("https://restcountries.com/v2/all?fields=name,currencies,alpha2Code")
+    fetch("https://countriesnow.space/api/v0.1/countries/info?returns=currency,unicodeFlag,iso2")
       .then(r => r.json())
-      .then(data => {
+      .then(response => {
+        const data = response.data;
         data.sort((a, b) => a.name.localeCompare(b.name));
 
         countrySelect.innerHTML = `<option value="" disabled selected>Choose Country</option>`;
@@ -389,20 +391,19 @@ function sendWelcomeEmail($toEmail, $fname, $lname, $details = []) {
           // Country dropdown
           const optC = document.createElement('option');
           optC.value = c.name;
-          optC.textContent = `${getFlagEmoji(c.alpha2Code)} ${c.name}`;
+          const flag = c.unicodeFlag || getFlagEmoji(c.iso2);
+          optC.textContent = `${flag} ${c.name}`;
           countrySelect.appendChild(optC);
 
           // Currency dropdown
-          if (c.currencies) {
-            c.currencies.forEach(currency => {
-              if (!seen.has(currency.code)) {
-                seen.add(currency.code);
-                const optCur = document.createElement('option');
-                optCur.value = currency.code;
-                optCur.textContent = `${currency.code} – ${currency.name}`;
-                currencySelect.appendChild(optCur);
-              }
-            });
+          if (c.currency) {
+            if (!seen.has(c.currency)) {
+              seen.add(c.currency);
+              const optCur = document.createElement('option');
+              optCur.value = c.currency;
+              optCur.textContent = `${c.currency}`;
+              currencySelect.appendChild(optCur);
+            }
           }
         });
       })
@@ -454,7 +455,7 @@ function sendWelcomeEmail($toEmail, $fname, $lname, $details = []) {
       <input type="number" name="phone" placeholder="Phone number"
              required pattern="^\+?[0-9]{10,15}$"
              class="w-full px-3 py-2 text-sm bg-gray-100 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400">
-<!-- 
+<!--
              <input
     name="dob"
     type="text"
@@ -481,7 +482,7 @@ function sendWelcomeEmail($toEmail, $fname, $lname, $details = []) {
       <input type="password" id="confirm_password" name="confirm_password" placeholder="Confirm Password"
              required minlength="8"
              class="w-full px-3 py-2 text-sm bg-gray-100 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400">
-<!-- 
+<!--
       <?php
       // Check if referral code is present in the URL
       $referral_code = isset($_GET['ref']) ? htmlspecialchars($_GET['ref']) : '';
@@ -517,7 +518,7 @@ function sendWelcomeEmail($toEmail, $fname, $lname, $details = []) {
         document.getElementById('recaptcha-error').classList.remove('hidden');
         return true;
     }
-    
+
     return true;
 
 
@@ -547,14 +548,14 @@ function sendWelcomeEmail($toEmail, $fname, $lname, $details = []) {
 
     <?php endif; ?>
   </script>
-  
+
 <!-- GTranslate Widget -->
   <div class="gtranslate_wrapper"></div>
   <script>
     window.gtranslateSettings = {"default_language":"en","wrapper_selector":".gtranslate_wrapper"};
   </script>
   <script src="https://cdn.gtranslate.net/widgets/latest/float.js" defer></script>
-  
+
   <!-- Combined JavaScript for Interactive Elements and Smartsupp Live Chat -->
 <!-- Smartsupp Live Chat script -->
 <script type="text/javascript">
