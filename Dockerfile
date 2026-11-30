@@ -1,68 +1,61 @@
-# Use the official PHP 8.1 image with Apache
-FROM php:8.1-apache
+# Use PHP 8.1 FPM — avoids Apache MPM conflicts entirely
+FROM php:8.1-fpm
 
-# Install system dependencies and PHP extensions for PostgreSQL
+# 1. Install system dependencies, nginx, supervisord, and PHP extensions
 RUN apt-get update && \
-    apt-get install -y \
+    apt-get install -y --no-install-recommends \
+        nginx \
+        supervisor \
         libzip-dev \
         libpq-dev \
         unzip \
-        git && \
-    docker-php-ext-install zip pdo pdo_pgsql && \
-    a2enmod rewrite && \
+        git \
+        ca-certificates \
+        postgresql-client && \
+    docker-php-ext-install zip pdo pdo_pgsql opcache && \
+    docker-php-ext-enable opcache && \
     rm -rf /var/lib/apt/lists/*
 
-
-
-# Install Composer globally
+# 2. Install Composer globally
 RUN curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
 
+# 3. Configure PHP-FPM pool — override the default www.conf to raise pm.max_children
+#    and tune worker counts so the pool doesn't exhaust under concurrent load
+COPY fpm-pool.conf /usr/local/etc/php-fpm.d/www.conf
 
-# Add to Dockerfile after installing extensions
-RUN docker-php-ext-install opcache && \
-    docker-php-ext-enable opcache 
-       
+# 4. Copy custom php.ini configuration
+COPY php.ini /usr/local/etc/php/conf.d/custom.ini
 
-# Install additional dependencies
-RUN apt-get update && apt-get install -y ca-certificates postgresql-client
+# 4.1 Copy nginx and supervisord configuration
+COPY nginx.conf /etc/nginx/sites-available/default
+# Remove the default enabled site and symlink our config into sites-enabled
+RUN rm -f /etc/nginx/sites-enabled/default && \
+    ln -s /etc/nginx/sites-available/default /etc/nginx/sites-enabled/default && \
+    nginx -t
+COPY supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 
-# Create uploads directory and set permissions
-RUN mkdir -p /var/www/html/uploads && \
-    chown -R www-data:www-data /var/www/html/uploads && \
-    chmod 775 /var/www/html/uploads
-
-# Set working directory
+# 5. Set working directory
 WORKDIR /var/www/html
 
-# Copy existing application files
+# 6. Copy application files
 COPY . /var/www/html
 
-# Install PHP dependencies
+# 7. Install PHP dependencies
 RUN if [ -f composer.json ]; then composer install --no-dev --optimize-autoloader; fi
 
-# Set permissions for entire directory
-RUN chown -R www-data:www-data /var/www/html && \
+# 8. Set permissions
+RUN mkdir -p /var/www/html/uploads /var/www/html/public/uploads && \
+    chown -R www-data:www-data /var/www/html && \
     find /var/www/html -type d -exec chmod 755 {} \; && \
     find /var/www/html -type f -exec chmod 644 {} \; && \
-    chmod -R 775 /var/www/html/uploads  # Extra permission safeguard
+    chmod -R 775 /var/www/html/uploads /var/www/html/public/uploads
 
+# 9. Expose ports 80 and 8080
+EXPOSE 80 8080
 
-# Add to Dockerfile
-RUN { \
-    echo "<IfModule mod_expires.c>"; \
-    echo "  ExpiresActive On"; \
-    echo "  ExpiresByType image/jpg 'access plus 1 year'"; \
-    echo "  ExpiresByType image/jpeg 'access plus 1 year'"; \
-    echo "  ExpiresByType image/gif 'access plus 1 year'"; \
-    echo "  ExpiresByType image/png 'access plus 1 year'"; \
-    echo "  ExpiresByType text/css 'access plus 1 month'"; \
-    echo "  ExpiresByType application/pdf 'access plus 1 month'"; \
-    echo "</IfModule>"; \
-} >> /etc/apache2/conf-available/expires.conf && \
-a2enmod expires
-    
-# Expose port 443 (Render will map this automatically)
-EXPOSE 443
-
-# Start Apache in the foreground
-CMD ["apache2-foreground"]
+# 10. Start nginx and PHP-FPM via supervisord (supports PORT env override)
+CMD if [ -n "$PORT" ] && [ "$PORT" != "80" ] && [ "$PORT" != "8080" ]; then \
+        sed -i "s/listen 8080;/listen ${PORT};/g" /etc/nginx/sites-available/default && \
+        sed -i "s/listen \[::\]:8080;/listen [::]:${PORT};/g" /etc/nginx/sites-available/default; \
+    fi && \
+    /usr/bin/supervisord -c /etc/supervisor/conf.d/supervisord.conf
